@@ -8,7 +8,6 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
@@ -23,6 +22,8 @@ targets:
         products: [SoniaCore, SoniaDesign, SoniaData, SoniaAI, SoniaFeatures]
     settings:
       base:
+        # Not for the UI tests: XCTestCase declares nonisolated initializers.
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         PRODUCT_BUNDLE_IDENTIFIER: com.firstacl.sonia
         INFOPLIST_KEY_CFBundleDisplayName: Sonia
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
