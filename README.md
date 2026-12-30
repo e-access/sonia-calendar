@@ -1,6 +1,6 @@
-# Sonia Calendar
+# Sonia
 
-An iPhone app that turns the paper medical history of one or more animals into a calendar, a searchable list and a chat with Claude. It is an internal app and is being built in packages. The plan is in the [architecture and spec](https://claude.ai/artifact/2Cwe23fPzDbX7TgfZ6Euv6).
+Sonia is an iPhone app that turns the paper medical history of one or more animals into a calendar, a searchable list and a chat with Claude. It is an internal app and is being built in packages. The plan is in the [architecture and spec](https://claude.ai/artifact/2Cwe23fPzDbX7TgfZ6Euv6).
 
 Right now the app opens on sample data (a fictional dog and cat) and shows plain first versions of its screens.
 

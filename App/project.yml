@@ -23,8 +23,8 @@ targets:
         products: [SoniaCore, SoniaDesign, SoniaData, SoniaAI, SoniaFeatures]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.firstacl.soniacalendar
-        INFOPLIST_KEY_CFBundleDisplayName: Sonia Calendar
+        PRODUCT_BUNDLE_IDENTIFIER: com.firstacl.sonia
+        INFOPLIST_KEY_CFBundleDisplayName: Sonia
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
@@ -36,7 +36,7 @@ targets:
       - target: SoniaCalendar
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.firstacl.soniacalendar.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.firstacl.sonia.uitests
 schemes:
   SoniaCalendar:
     build:
