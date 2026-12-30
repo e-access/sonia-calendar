@@ -1,7 +1,7 @@
 name: TestFlight
 
-# Manual only, and only from main: this repository is public, and the job holds signing credentials.
-# They are secrets of the "testflight" environment, which accepts only main. See Docs/TestFlight.md.
+# Manual only, and only from main. The credentials are repository secrets: see Docs/TestFlight.md.
+# Add them only while the repository is private.
 on:
   workflow_dispatch:
     inputs:
@@ -22,7 +22,6 @@ jobs:
     name: TestFlight
     if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
-    environment: testflight
     timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -40,7 +39,7 @@ jobs:
           MATCH_DEPLOY_KEY: ${{ secrets.MATCH_DEPLOY_KEY }}
         run: |
           if [ -z "$MATCH_DEPLOY_KEY" ]; then
-            echo "::error::MATCH_DEPLOY_KEY is missing from the testflight environment. See Docs/TestFlight.md"
+            echo "::error::MATCH_DEPLOY_KEY is not in the repository secrets. See Docs/TestFlight.md"
             exit 1
           fi
           key="$RUNNER_TEMP/match_deploy_key"
@@ -62,7 +61,7 @@ jobs:
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Missing from the testflight environment:$missing. See Docs/TestFlight.md"
+            echo "::error::Missing repository secrets:$missing. See Docs/TestFlight.md"
             exit 1
           fi
           bundle exec fastlane ios "$LANE"

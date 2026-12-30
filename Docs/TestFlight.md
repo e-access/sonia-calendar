@@ -2,18 +2,14 @@
 
 The [TestFlight workflow](../.github/workflows/testflight.yml) builds `main` on a GitHub-hosted Mac, signs the app and uploads it for internal testers. It starts only by hand. A build lasts 90 days.
 
-The setup follows Cooking Copilot: team `KR23P9ZWKW`, a bundle id under `com.firstacl`, fastlane, and the distribution certificate from the private repository `e-access/ios-certificates`. Two things differ, because this repository is public:
-
-- The build does not run on the self-hosted Mac, where a pull request could run its own code.
-- The credentials are secrets of an environment that accepts only `main`, not repository secrets.
+The setup follows Cooking Copilot: team `KR23P9ZWKW`, a bundle id under `com.firstacl`, fastlane, and the distribution certificate from the private repository `e-access/ios-certificates`. One thing differs: the build runs on a GitHub-hosted Mac, not on the self-hosted one.
 
 ## Set up once
 
 1. **Bundle id.** In the [Apple developer portal](https://developer.apple.com/account/resources/identifiers/list), register the App ID `com.firstacl.sonia` (explicit, no extra capabilities).
 2. **App record.** In [App Store Connect](https://appstoreconnect.apple.com/apps), add a new iOS app with that bundle id. The name must be unique on the App Store. If Sonia is taken, use a longer one there, such as Sonia Pet Health: the phone still shows Sonia under the icon, because that name comes from the app.
 3. **Testers.** In the app's TestFlight tab, create an internal group with automatic distribution on, and add yourself.
-4. **Environment.** In the [repository's environments](https://github.com/e-access/sonia-calendar/settings/environments), create `testflight`. Under deployment branches, choose selected branches and add `main`.
-5. **Secrets.** Add these to that environment:
+4. **Secrets.** Once the repository is private, add these [repository secrets](https://github.com/e-access/sonia-calendar/settings/secrets/actions):
 
 | Secret | Where it comes from |
 | --- | --- |
