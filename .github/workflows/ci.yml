@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  DESTINATION: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
+
+jobs:
+  logic:
+    name: Logic (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.4-noble
+    env:
+      DEVELOPER_DIR: ""
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+
+  modules:
+    name: Modules (iOS)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test -scheme SoniaCalendar-Package -destination "$DESTINATION" \
+            -parallel-testing-enabled NO -resultBundlePath modules.xcresult | xcbeautify --renderer github-actions
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: modules-result
+          path: modules.xcresult
+
+  app:
+    name: App (iOS)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: Scripts/generate-project.sh
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test -project App/SoniaCalendar.xcodeproj -scheme SoniaCalendar -destination "$DESTINATION" \
+            -parallel-testing-enabled NO -resultBundlePath app.xcresult | xcbeautify --renderer github-actions
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path app.xcresult --output-path screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: app-result
+          path: app.xcresult

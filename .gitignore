@@ -5,3 +5,6 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 *.xcresult/
+
+# Generated from App/project.yml
+App/*.xcodeproj/

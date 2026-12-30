@@ -1,4 +1,6 @@
-# Source map
+# Source map of the original calendar
+
+This page describes `Sources/SubscriptionCalendar` as it was taken over. The demo app it mentions was replaced by the app in `App`. It is still in the history, at commit `9612e4a`.
 
 This repository began as an independent example. The current calendar replaces that implementation with the SwiftUI component from **OpenRenewals 2.0.1 (13)**. The example’s original data types and binding initializer are no longer the package API.
 
