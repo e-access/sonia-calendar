@@ -3,55 +3,108 @@ import XCTest
 @MainActor
 final class CalendarDemoTests: XCTestCase {
     private let app = XCUIApplication()
+    private var total: XCUIElement { button("total") }
+    private var month: XCUIElement { button("month") }
+
+    private func button(_ key: String) -> XCUIElement {
+        app.buttons["subscriptions.\(key)"].firstMatch
+    }
 
     private func launch(large: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if large {
             app.launchArguments += [
-                "-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue,
+                "-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityLarge.rawValue
             ]
         }
         app.launch()
-        XCTAssertTrue(app.staticTexts["visible-month"].waitForExistence(timeout: 5))
+        XCTAssertTrue(month.waitForExistence(timeout: 8))
+        XCTAssertEqual(month.label, "January 2027")
+        XCTAssertEqual(total.value as? String, "$110.47")
     }
 
-    func testBrowseMonths() {
+    private func capture(_ title: String) {
+        // Allow the sheet transition and rolling amount to settle.
+        Thread.sleep(forTimeInterval: 1.1)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = title
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testCalendarAndEditor() {
         launch()
-        let month = app.staticTexts["visible-month"]
-        XCTAssertEqual(month.label, "March 2027")
-        app.buttons["Next month"].tap()
-        XCTAssertEqual(month.label, "April 2027")
-        app.buttons["Previous month"].tap()
-        XCTAssertEqual(month.label, "March 2027")
-        // Span several cells rather than swiping within one date button.
-        let y = app.buttons["day-11"].frame.midY / app.frame.height
-        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: y))
-        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: y))
-        right.press(forDuration: 0.05, thenDragTo: left)
-        XCTAssertTrue(month.wait(for: \.label, toEqual: "April 2027", timeout: 4))
-        left.press(forDuration: 0.05, thenDragTo: right)
-        XCTAssertTrue(month.wait(for: \.label, toEqual: "March 2027", timeout: 4))
+        capture("Calendar")
+        button("day.12").tap()
+        let dateTotal = app.staticTexts["subscriptions.dayTotal"].firstMatch
+        XCTAssertTrue(dateTotal.waitForExistence(timeout: 5))
+        XCTAssertTrue(dateTotal.label.contains("$31.49"))
+        let entries = app.buttons.matching(identifier: "subscriptions.schedule")
+        XCTAssertEqual(entries.count, 3)
+        capture("Shared")
+        entries.matching(NSPredicate(format: "label CONTAINS 'Studio tools'")).firstMatch.tap()
+        let name = app.textFields["subscriptions.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "Studio tools")
+        XCTAssertEqual(app.textFields["subscriptions.price"].value as? String, "14.00")
+        capture("Editor")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        total.tap()
+        let amount = app.staticTexts["summary.full"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.value as? String, "$110.47")
+        capture("Summary")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
     }
 
-    func testSharedDate() {
+    func testPageTurnAndReturnToToday() {
         launch()
-        app.buttons["day-11"].tap()
-        XCTAssertTrue(app.staticTexts["Photo storage"].firstMatch.waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts["$44.75"].firstMatch.exists)
-        let details = XCTAttachment(screenshot: app.screenshot())
-        details.name = "Details"
-        details.lifetime = .keepAlways
-        add(details)
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 4))
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        let left = button("day.11").coordinate(withNormalizedOffset: center)
+        let right = button("day.17").coordinate(withNormalizedOffset: center)
+        right.press(forDuration: 0.03, thenDragTo: left)
+        XCTAssertTrue(month.wait(for: \.label, toEqual: "February 2027", timeout: 5))
+        button("previous").tap()
+        XCTAssertTrue(month.wait(for: \.label, toEqual: "January 2027", timeout: 5))
+        month.tap()
+        XCTAssertTrue(month.wait(for: \.label, toEqual: "December 2026", timeout: 5))
     }
 
-    func testAccessibleList() {
+    func testAddAndRemove() {
+        launch()
+        button("day.15").tap()
+        let name = app.textFields["subscriptions.name"]
+        let price = app.textFields["subscriptions.price"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertFalse(button("save").isEnabled)
+        name.tap()
+        name.typeText("Art club")
+        price.tap()
+        price.typeText("10")
+        button("save").tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(total.value as? String, "$120.47")
+        button("day.15").tap()
+        button("schedule").tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "Art club")
+        let remove = button("remove")
+        if !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        app.alerts.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(total.value as? String, "$110.47")
+    }
+
+    func testLargeTextEditor() {
         launch(large: true)
-        XCTAssertFalse(app.buttons["day-11"].exists)
-        let row = app.buttons["renewal-4"]
-        row.tap()
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 4))
+        button("add").tap()
+        XCTAssertTrue(app.textFields["subscriptions.name"].waitForExistence(timeout: 5))
+        XCTAssertFalse(button("save").isEnabled)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
     }
 }

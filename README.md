@@ -1,65 +1,64 @@
 # Subscription Calendar
 
-A SwiftUI month view for recurring costs. Pass in a list of subscriptions and a binding to the visible month. Tap a marked date to see what renews together, or swipe the grid to browse months.
+The SwiftUI renewal calendar from **OpenRenewals 2.0.1 (build 13)**, packaged with a runnable iOS demo. Turn the paper page, tap a date to see its renewals, or tap the amount for a monthly breakdown.
 
 <p align="center">
-  <img src="Docs/light.png" width="30%" alt="March calendar with a scheduled total of $110.25">
-  <img src="Docs/detail.png" width="30%" alt="March 11 detail showing three renewals totaling $44.75">
-  <img src="Docs/dark.png" width="30%" alt="Calendar and renewal list in dark mode">
+  <img src="Docs/light.png" width="30%" alt="January 2027 calendar showing $110.47 due">
+  <img src="Docs/detail.png" width="30%" alt="Three renewals on January 12 totaling $31.49">
+  <img src="Docs/dark.png" width="30%" alt="The same calendar in dark mode">
 </p>
 
-## Try the demo
+## Run the demo
 
-Open [CalendarDemo.xcodeproj](Demo/CalendarDemo.xcodeproj) in Xcode, select **CalendarDemo** and an iPhone simulator, then press **Run**. The demo opens March 2027 with six fictional subscriptions. Tap **11** for the shared date. Swipe left to see the March 31 renewal move to April 30.
+1. Open [CalendarDemo.xcodeproj](Demo/CalendarDemo.xcodeproj) in Xcode 27.2 or another compatible Xcode with Swift 6.2 or later.
+2. Select **CalendarDemo**, choose an iPhone simulator running iOS 18.6 or later and press **⌘R**.
+3. Tap **12**, then **Studio tools** to edit the $14 renewal. Tap an empty date to add an entry. Swipe left for February or tap the month title to return to the demo’s reference date.
 
-The project references the local package. No account, signing team, project generator or network access is needed to run it on an installed simulator.
+The project links the local package. The demo uses nine fictional monthly subscriptions, a reference date of December 29, 2026 and an opening month of January 2027. Changes live in memory and reset on relaunch. No account, external service or project generator is required.
 
-## Add the view
+## Use the package
 
-Use Swift 6 and iOS 17 or later. In Xcode, add `https://github.com/zhast/subscription-calendar` as a package dependency on the `main` branch. Link the **SubscriptionCalendar** product to your app.
+Add `https://github.com/zhast/subscription-calendar` in Xcode with the `main` branch and link the **SubscriptionCalendar** library to an iOS target.
 
 ```swift
 import SubscriptionCalendar
 import SwiftUI
 
-struct ScheduleView: View {
-    @State private var month = Date()
-    private let plans = [
-        Subscription(name: "Studio", amount: 29, firstRenewal: Date(), interval: .monthly)
-    ]
-
+struct CalendarScreen: View {
     var body: some View {
-        SubscriptionCalendar(subscriptions: plans, month: $month, currency: "USD")
-            .tint(.indigo)
+        SubscriptionCalendar(sampleData: true)
     }
 }
 ```
 
-The view owns its vertical scrolling and uses the environment’s locale, time zone and tint. Supply a unique, stable ID per subscription when rebuilding data. Use one currency for all amounts. The currency code controls formatting only. The demo labels are in English.
+Use `SubscriptionCalendar()` for an empty, session-only calendar starting today. Both modes support adding, editing and removing entries. Amounts are in USD. The current month shows renewals from today onward. Other months show the full scheduled amount. A checkmark means a date has passed. The calendar cannot confirm a payment or cancel a subscription.
 
-## Scheduling rules
+## Contribute to the app calendar
 
-- The first renewal is included. Weekly renewals follow local calendar days across daylight saving changes.
-- Monthly and yearly renewals use the last available day when necessary. The original day returns as soon as it exists again, including February 29.
-- Totals include every occurrence in the visible Gregorian month. A weekly subscription can contribute five times. Dots indicate up to three renewals per day. Open the date for the complete list.
-- At accessibility text sizes, a chronological list replaces the grid. Month buttons and day details remain available.
+Start in [Sources/SubscriptionCalendar/Calendar](Sources/SubscriptionCalendar/Calendar). The filenames correspond to the released app. The [source map](Docs/Source.md) identifies shared files and the small integration boundary.
 
-Use the Foundation model independently on iOS 17+ or macOS 14+.
+| Change | Start here |
+| --- | --- |
+| Month layout, spiral binding, page animation | SubscriptionCalendarView.swift, SubscriptionPageCurl.swift |
+| Dates, recurrence, totals | Renewal.swift |
+| Day card and renewal rows | SharedDayCard.swift, SubscriptionDaySheet.swift, RenewalList.swift |
+| Add, edit and remove | RenewalEditor.swift |
+| Colors, type and symbols | Palette.swift, Typography.swift, SubscriptionCategory.swift, SubscriptionIcon.swift |
 
-```swift
-let page = RenewalMonth(containing: month, subscriptions: plans)
-let total = page.total
-let busyDays = page.days.filter { $0.subscriptions.count > 1 }
+Open a pull request against `main`. Describe how to reproduce the issue and include a test or before-and-after screenshots for visual changes. Keep demo fixtures and session storage outside the shared folder. Maintainers can port a reviewed change to the matching app files and test it there. Merging here does not change the shipped app automatically.
+
+### Tests
+
+From the repository root, run the package tests and the demo UI tests on an installed simulator. Replace the destination name if needed.
+
+```sh
+destination='platform=iOS Simulator,name=iPhone 18 Pro'
+xcodebuild test -scheme SubscriptionCalendar \
+  -destination "$destination" -parallel-testing-enabled NO
+xcodebuild test -project Demo/CalendarDemo.xcodeproj -scheme CalendarDemo \
+  -destination "$destination" -parallel-testing-enabled NO
 ```
 
-The host app handles editing and storage. This package has no network calls, payment integration, analytics or third-party dependencies.
+The package uses iOS frameworks. Run its tests against an iOS simulator. The app tests also run with **⌘U** in the demo project.
 
-## Test
-
-Run `swift test` from the repository root for the scheduling tests. For the UI tests, open the demo project and press **⌘U** on an iPhone simulator. They cover month buttons, swipes, the shared-date sheet and the large-text list.
-
-## Origin and license
-
-This standalone implementation explores the subscription scheduling behavior used in OpenRenewals. Its layout and Swift code were written for this package. The screenshots show the included demo with fictional data. The package contains no production app code, service logos, external mockups or bundled artwork. Navigation symbols are rendered by the system at runtime.
-
-[MIT](LICENSE) covers the code and documentation in this repository.
+[MIT license](LICENSE) · [Source, screenshots and integration notes](Docs/Source.md)

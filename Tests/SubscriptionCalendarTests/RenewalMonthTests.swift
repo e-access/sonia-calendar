@@ -1,73 +1,88 @@
 import Foundation
-import SubscriptionCalendar
+@testable import SubscriptionCalendar
 import Testing
 
-private let utc = TimeZone.gmt
-
-private func date(_ year: Int, _ month: Int, _ day: Int, zone: TimeZone = utc) -> Date {
-    Calendar(identifier: .gregorian).date(
-        from: DateComponents(
-            timeZone: zone, year: year, month: month, day: day, hour: 12
-        ))!
-}
-
-private func schedule(_ start: Date, _ interval: Subscription.Interval, amount: Decimal = 10) -> Subscription
-{
-    Subscription(name: "Sample", amount: amount, firstRenewal: start, interval: interval)
-}
-
-private func due(_ item: Subscription, _ year: Int, _ month: Int, zone: TimeZone = utc) -> [Int] {
-    let page = RenewalMonth(
-        containing: date(year, month, 1, zone: zone), subscriptions: [item], timeZone: zone)
-    return page.days.enumerated().compactMap { index, day in day.subscriptions.isEmpty ? nil : index + 1 }
-}
-
-@Test func emptyLeapMonth() {
-    let page = RenewalMonth(containing: date(2028, 2, 20), subscriptions: [], timeZone: utc)
-    #expect(page.days.count == 29)
-    #expect(page.total == 0)
-}
-
-@Test func monthEndRecovers() {
-    let item = schedule(date(2027, 1, 31), .monthly)
-    #expect(due(item, 2027, 2) == [28])
-    #expect(due(item, 2027, 3) == [31])
-    #expect(due(item, 2027, 4) == [30])
-    #expect(due(item, 2028, 2) == [29])
-}
-
-@Test func annualLeapDayRecovers() {
-    let item = schedule(date(2024, 2, 29), .yearly)
-    #expect(due(item, 2025, 2) == [28])
-    #expect(due(item, 2025, 3).isEmpty)
-    #expect(due(item, 2028, 2) == [29])
-}
-
-@Test func firstDayIsInclusive() {
-    for interval in [Subscription.Interval.weekly, .monthly, .yearly] {
-        let item = schedule(date(2027, 1, 29), interval)
-        #expect(due(item, 2026, 12).isEmpty)
-        #expect(due(item, 2027, 1) == [29])
+@MainActor
+struct RenewalMonthTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        calendar.firstWeekday = 2
+        return calendar
     }
-}
 
-@Test func weeklyAcrossYear() {
-    let item = schedule(date(2026, 12, 25), .weekly)
-    #expect(due(item, 2027, 1) == [1, 8, 15, 22, 29])
-}
+    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
 
-@Test func daylightSaving() throws {
-    let zone = try #require(TimeZone(identifier: "America/New_York"))
-    let item = schedule(date(2027, 3, 7, zone: zone), .weekly)
-    #expect(due(item, 2027, 3, zone: zone) == [7, 14, 21, 28])
-    #expect(due(item, 2027, 11, zone: zone) == [7, 14, 21, 28])
-}
+    private func plan(_ start: Date, _ cadence: RenewalCadence = .monthly, cents: Int = 100) -> Renewal {
+        Renewal(name: "Sample", cents: cents, start: BillingDay(start, in: calendar), cadence: cadence)
+    }
 
-@Test func sameDayRetainsOrderAndPrecision() {
-    let start = date(2027, 1, 12)
-    let items = [schedule(start, .monthly, amount: 1.15), schedule(start, .yearly, amount: 2.20)]
-    let page = RenewalMonth(containing: start, subscriptions: items, timeZone: utc)
-    #expect(page.days[11].subscriptions == items)
-    #expect(page.days[11].total == 3.35)
-    #expect(page.total == 3.35)
+    private func days(_ plan: Renewal, _ year: Int, _ month: Int, zone: TimeZone = .gmt) -> [Int] {
+        var local = calendar
+        local.timeZone = zone
+        let interval = local.dateInterval(of: .month, for: date(year, month, 15))!
+        return plan.dates(in: interval, calendar: local).map { local.component(.day, from: $0) }
+    }
+
+    @Test func monthEndRecovers() {
+        let item = plan(date(2027, 1, 31))
+        #expect(days(item, 2027, 2) == [28])
+        #expect(days(item, 2027, 3) == [31])
+        #expect(days(item, 2027, 4) == [30])
+        #expect(days(item, 2028, 2) == [29])
+    }
+
+    @Test func annualLeapDayRecovers() {
+        let item = plan(date(2024, 2, 29), .yearly)
+        #expect(days(item, 2025, 2) == [28])
+        #expect(days(item, 2025, 3).isEmpty)
+        #expect(days(item, 2028, 2) == [29])
+    }
+
+    @Test func firstDayIsInclusive() {
+        for cadence in RenewalCadence.allCases {
+            let item = plan(date(2027, 1, 29), cadence)
+            #expect(days(item, 2026, 12).isEmpty)
+            #expect(days(item, 2027, 1) == [29])
+        }
+    }
+
+    @Test func weeklyAcrossYear() {
+        let item = plan(date(2026, 12, 25), .weekly)
+        #expect(days(item, 2027, 1) == [1, 8, 15, 22, 29])
+    }
+
+    @Test func daylightSaving() throws {
+        let zone = try #require(TimeZone(identifier: "America/New_York"))
+        let item = plan(date(2027, 3, 7), .weekly)
+        #expect(days(item, 2027, 3, zone: zone) == [7, 14, 21, 28])
+        #expect(days(item, 2027, 11, zone: zone) == [7, 14, 21, 28])
+    }
+
+    @Test func remainingAmountIncludesToday() {
+        let today = date(2027, 1, 12)
+        let items = [plan(date(2027, 1, 5)), plan(today, cents: 999), plan(today, cents: 750)]
+        let page = RenewalMonth(date: today, today: today, calendar: calendar, plans: items)
+        #expect(page.events.count == 3)
+        #expect(page.cents == 1749)
+        #expect(page.total(on: today) == Decimal(1749) / 100)
+        #expect(page.grouped[today]?.count == 2)
+    }
+
+    @Test func emptySixWeekMonth() {
+        let now = date(2027, 8, 1)
+        let page = RenewalMonth(date: now, today: now, calendar: calendar, plans: [])
+        #expect(page.dates.count == 42)
+        #expect(page.dates.first == date(2027, 7, 26))
+        #expect(page.cents == 0)
+    }
+
+    @Test func editorValidatesPrices() {
+        let locale = Locale(identifier: "en_US")
+        #expect(Renewal.parseCents("12.35", locale: locale) == 1235)
+        #expect(Renewal.parseCents("0", locale: locale) == nil)
+        #expect(Renewal.parseCents("1.234", locale: locale) == nil)
+    }
 }

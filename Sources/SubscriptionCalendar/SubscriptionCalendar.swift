@@ -1,192 +1,59 @@
-#if os(iOS)
-    import SwiftUI
+import SwiftUI
 
-    /// A read-only month browser. The host owns the data and the visible month.
-    public struct SubscriptionCalendar: View {
-        private let subscriptions: [Subscription]
-        private let currency: String
-        @Binding private var month: Date
-        @Environment(\.locale) private var locale
-        @Environment(\.timeZone) private var timeZone
-        @Environment(\.layoutDirection) private var direction
-        @Environment(\.dynamicTypeSize) private var typeSize
-        @State private var selection: Date?
+/// A session-only calendar. Create a new view identity to start another session.
+public struct SubscriptionCalendar: View {
+    @State private var store: RenewalStore
+    private let sample: Bool
 
-        public init(subscriptions: [Subscription], month: Binding<Date>, currency: String) {
-            self.subscriptions = subscriptions
-            self._month = month
-            self.currency = currency
-        }
+    /// With sample data, the calendar opens January 2027 from a fixed December reference day.
+    public init(sampleData: Bool = false) {
+        sample = sampleData
+        _store = State(initialValue: RenewalStore(plans: sampleData ? Sample.plans : []))
+    }
 
-        private var calendar: Calendar {
-            var result = Calendar(identifier: .gregorian)
-            result.locale = locale
-            result.timeZone = timeZone
-            return result
-        }
+    public var body: some View {
+        RenewalCalendar(
+            store: store,
+            referenceDay: sample ? Sample.day(2026, 12, 29) : nil,
+            initialMonth: sample ? Sample.day(2027, 1, 1) : nil
+        )
+        .fontDesign(.rounded)
+        .tint(.calendarInk)
+    }
+}
 
-        public var body: some View {
-            let page = RenewalMonth(containing: month, subscriptions: subscriptions, timeZone: timeZone)
-            let events = page.days.filter { !$0.subscriptions.isEmpty }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    header
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Scheduled this month").font(.subheadline).foregroundStyle(
-                            .primary.opacity(0.72))
-                        Text(page.total, format: .currency(code: currency))
-                            .font(.largeTitle.bold()).monospacedDigit()
-                            .minimumScaleFactor(0.65)
-                    }
-                    .accessibilityElement(children: .combine)
-                    if !typeSize.isAccessibilitySize {
-                        grid(page.days)
-                    }
-                    Text("Renewals").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    if events.isEmpty {
-                        Text("No renewals this month.").foregroundStyle(.primary.opacity(0.72))
-                    }
-                    ForEach(events) { day in
-                        Button {
-                            selection = day.date
-                        } label: {
-                            renewalRow(day)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("renewal-\(calendar.component(.day, from: day.date))")
-                        Divider()
-                    }
-                }
-                .frame(maxWidth: 560, alignment: .leading)
-                .padding()
-                .frame(maxWidth: .infinity)
-            }
-            .environment(\.calendar, calendar)
-            .sheet(
-                item: Binding(
-                    get: { page.days.first { $0.date == selection } },
-                    set: { selection = $0?.date }
-                )
-            ) { day in
-                DayDetails(day: day, currency: currency)
-                    .environment(\.calendar, calendar)
-            }
-        }
+private enum Sample {
+    static func day(_ year: Int, _ month: Int, _ day: Int) -> BillingDay {
+        let calendar = Calendar(identifier: .gregorian)
+        let date = calendar.date(from: DateComponents(year: year, month: month, day: day))!
+        return BillingDay(date, in: calendar)
+    }
 
-        private var header: some View {
-            let layout =
-                typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading))
-                : AnyLayout(HStackLayout())
-            return layout {
-                Text(month, format: .dateTime.month(.wide).year())
-                    .font(.title2.bold())
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("visible-month")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                HStack {
-                    arrow(-1, "Previous month", "chevron.backward")
-                    arrow(1, "Next month", "chevron.forward")
-                }
-            }
-        }
-
-        private func arrow(_ step: Int, _ label: String, _ symbol: String) -> some View {
-            Button {
-                move(step)
-            } label: {
-                Image(systemName: symbol)
-                    .font(.body.bold())
-                    .frame(width: 44, height: 44)
-                    .background(.tint.opacity(0.12), in: Circle())
-            }
-            .accessibilityLabel(label)
-        }
-
-        private func move(_ step: Int) {
-            guard let first = calendar.dateInterval(of: .month, for: month)?.start,
-                let next = calendar.date(byAdding: .month, value: step, to: first)
-            else { return }
-            month = next
-        }
-
-        private func grid(_ days: [RenewalMonth.Day]) -> some View {
-            let first = calendar.component(.weekday, from: days.first?.date ?? month)
-            let offset = (first - calendar.firstWeekday + 7) % 7
-            let symbols = calendar.veryShortStandaloneWeekdaySymbols
-            return LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 4
-            ) {
-                ForEach(0..<7, id: \.self) { index in
-                    Text(symbols[(index + calendar.firstWeekday - 1) % 7])
-                        .font(.caption.bold()).foregroundStyle(.primary.opacity(0.72))
-                        .accessibilityHidden(true)
-                }
-                ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(height: 1) }
-                ForEach(days) { day in
-                    if day.subscriptions.isEmpty {
-                        dateCell(day).accessibilityHidden(true)
-                    } else {
-                        Button {
-                            selection = day.date
-                        } label: {
-                            dateCell(day)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(day.date, format: .dateTime.month().day()))
-                        .accessibilityValue(day.total.formatted(.currency(code: currency)))
-                        .accessibilityIdentifier("day-\(calendar.component(.day, from: day.date))")
-                    }
-                }
-            }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 6)
-            .background(.background, in: RoundedRectangle(cornerRadius: 22))
-            .overlay { RoundedRectangle(cornerRadius: 22).stroke(.quaternary) }
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 24).onEnded { drag in
-                    let delta = drag.translation
-                    guard abs(delta.width) > max(48, abs(delta.height) * 1.5) else { return }
-                    let forward = (delta.width < 0) == (direction == .leftToRight)
-                    move(forward ? 1 : -1)
-                }
-            )
-        }
-
-        private func dateCell(_ day: RenewalMonth.Day) -> some View {
-            let count = day.subscriptions.count
-            return VStack(spacing: 4) {
-                Text(day.date, format: .dateTime.day())
-                    .font(.body.weight(count > 0 ? .bold : .regular))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                HStack(spacing: 3) {
-                    ForEach(0..<min(3, count), id: \.self) { _ in
-                        Circle().fill(.tint).frame(width: 5, height: 5)
-                    }
-                }
-                .frame(height: 5)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(.tint.opacity(count > 0 ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 12))
-        }
-
-        private func renewalRow(_ day: RenewalMonth.Day) -> some View {
-            let layout =
-                typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: 12))
-            return layout {
-                Text(day.date, format: .dateTime.month(.abbreviated).day())
-                    .font(.subheadline.bold()).foregroundStyle(.tint)
-                Text(day.subscriptions.map(\.name).joined(separator: ", "))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(day.total, format: .currency(code: currency))
-                    .font(.headline).monospacedDigit().layoutPriority(1)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
+    static var plans: [Renewal] {
+        let entries: [(Int, String, Int, RenewalKind)] = [
+            (2, "Pool pass", 2800, .fitness),
+            (5, "Music lessons", 1800, .music),
+            (9, "Cloud backup", 349, .cloud),
+            (12, "Film club", 999, .film),
+            (12, "Book circle", 750, .books),
+            (12, "Studio tools", 1400, .tools),
+            (18, "Yoga class", 1600, .fitness),
+            (22, "Piano practice", 899, .music),
+            (27, "Photo storage", 450, .cloud)
+        ]
+        return entries.map { number, name, cents, kind in
+            Renewal(name: name, cents: cents, start: day(2026, 11, number), kind: kind)
         }
     }
-#endif
+}
+
+/// The demo describes its own data handling in the summary's privacy destination.
+struct LocalPrivacy: View {
+    var body: some View {
+        List {
+            Text("Changes stay in memory until you close the demo. Relaunching restores the sample calendar.")
+            Text("The demo does not connect to a bank, process payments or cancel services.")
+        }
+        .navigationTitle("Demo privacy")
+    }
+}
