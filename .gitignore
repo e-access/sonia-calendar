@@ -8,3 +8,15 @@ xcuserdata/
 
 # Generated from App/project.yml
 App/*.xcodeproj/
+
+# Release builds and signing files
+build/
+vendor/bundle/
+fastlane/report.xml
+fastlane/README.md
+*.ipa
+*.dSYM.zip
+*.p8
+*.p12
+*.cer
+*.mobileprovision

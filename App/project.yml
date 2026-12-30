@@ -11,12 +11,13 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: KR23P9ZWKW
     GENERATE_INFOPLIST_FILE: YES
 targets:
   SoniaCalendar:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Resources]
     dependencies:
       - package: SoniaCalendar
         products: [SoniaCore, SoniaDesign, SoniaData, SoniaAI, SoniaFeatures]
@@ -25,7 +26,11 @@ targets:
         # Not for the UI tests: XCTestCase declares nonisolated initializers.
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         PRODUCT_BUNDLE_IDENTIFIER: com.firstacl.sonia
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Sonia
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan your animal's medical documents.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Add photos of your animal's medical documents.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

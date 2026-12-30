@@ -1,0 +1,83 @@
+# Runs only in .github/workflows/testflight.yml. See Docs/TestFlight.md.
+opt_out_usage
+default_platform :ios
+
+BUNDLE_ID = "com.firstacl.sonia"
+TEAM_ID = "KR23P9ZWKW"
+PROJECT = "App/SoniaCalendar.xcodeproj"
+
+platform :ios do
+  before_all do
+    UI.user_error!("Run this from the TestFlight workflow, not on a Mac") unless is_ci
+    setup_ci
+  end
+
+  desc "Check the App Store Connect key, the app record and signing, without a build"
+  lane :check do
+    api_key = connect
+    profile = prepare_signing(api_key)
+    UI.success("Ready: profile '#{profile}', next build #{next_build_number(api_key)}")
+  end
+
+  desc "Build the app and upload it to TestFlight for internal testers"
+  lane :internal do
+    api_key = connect
+    profile = prepare_signing(api_key)
+    build = next_build_number(api_key)
+
+    # Only the app target is signed by hand. Package targets reject a provisioning profile.
+    update_code_signing_settings(
+      path: PROJECT,
+      targets: ["SoniaCalendar"],
+      build_configurations: ["Release"],
+      use_automatic_signing: false,
+      team_id: TEAM_ID,
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile
+    )
+
+    build_app(
+      project: PROJECT,
+      scheme: "SoniaCalendar",
+      configuration: "Release",
+      export_method: "app-store",
+      skip_profile_detection: true,
+      output_directory: "build",
+      xcargs: "CURRENT_PROJECT_VERSION=#{build}",
+      export_options: { provisioningProfiles: { BUNDLE_ID => profile } }
+    )
+
+    # Waits for Apple's processing, so a build that Apple rejects fails here.
+    upload_to_testflight(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      wait_processing_timeout_duration: 1800,
+      changelog: "Internal build of #{ENV.fetch('GITHUB_SHA', 'main')[0, 7]}"
+    )
+    UI.success("Build #{build} is on TestFlight")
+  end
+
+  def connect
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_CONTENT")
+    )
+  end
+
+  # Match supplies the existing distribution certificate, read-only. The profile comes from Apple with the API key,
+  # so nothing has to be written to the shared certificates repository for this app.
+  def prepare_signing(api_key)
+    match(readonly: true, skip_provisioning_profiles: true, app_identifier: BUNDLE_ID, team_id: TEAM_ID)
+    get_provisioning_profile(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      output_path: "build"
+    )
+    lane_context[SharedValues::SIGH_NAME]
+  end
+
+  def next_build_number(api_key)
+    latest_testflight_build_number(api_key: api_key, app_identifier: BUNDLE_ID, initial_build_number: 0).to_i + 1
+  end
+end

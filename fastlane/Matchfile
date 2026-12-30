@@ -1,0 +1,4 @@
+# The private certificates repository that Cooking Copilot also uses. The workflow reads it with a read-only deploy key.
+git_url "git@github.com:e-access/ios-certificates.git"
+storage_mode "git"
+type "appstore"
