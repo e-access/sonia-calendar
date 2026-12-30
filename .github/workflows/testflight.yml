@@ -1,0 +1,71 @@
+name: TestFlight
+
+# Manual only, and only from main: this repository is public, and the job holds signing credentials.
+# They are secrets of the "testflight" environment, which accepts only main. See Docs/TestFlight.md.
+on:
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: "internal builds and uploads, check only tests the credentials"
+        type: choice
+        default: internal
+        options: [internal, check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+jobs:
+  testflight:
+    name: TestFlight
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    environment: testflight
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      BUNDLE_FROZEN: "true"
+      BUNDLE_PATH: vendor/bundle
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bundle install --jobs 4
+      - run: Scripts/generate-project.sh
+      - name: Prepare access to the certificates repository
+        env:
+          MATCH_DEPLOY_KEY: ${{ secrets.MATCH_DEPLOY_KEY }}
+        run: |
+          if [ -z "$MATCH_DEPLOY_KEY" ]; then
+            echo "::error::MATCH_DEPLOY_KEY is missing from the testflight environment. See Docs/TestFlight.md"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/match_deploy_key"
+          (umask 077; printf '%s\n' "$MATCH_DEPLOY_KEY" > "$key")
+          # GitHub's host keys come from its published list, not from the first connection.
+          curl -fsSL https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          echo "MATCH_GIT_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
+          echo "GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
+      - name: Run fastlane
+        env:
+          LANE: ${{ inputs.lane }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: |
+          missing=""
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_CONTENT MATCH_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing from the testflight environment:$missing. See Docs/TestFlight.md"
+            exit 1
+          fi
+          bundle exec fastlane ios "$LANE"
+      - name: Delete the deploy key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/match_deploy_key"

@@ -39,6 +39,10 @@ The Xcode project is generated from [App/project.yml](App/project.yml) and is no
 
 GitHub Actions runs all three on every pull request and keeps the app's screenshots with the run.
 
+## TestFlight
+
+The TestFlight workflow builds `main` and uploads it for internal testers. [Docs/TestFlight.md](Docs/TestFlight.md) has the setup and the steps.
+
 ## Origin
 
 The calendar comes from [subscription-calendar](https://github.com/zhast/subscription-calendar), the calendar of OpenRenewals. This project diverges from it on purpose. See the [source map](Docs/Source.md) and the [MIT license](LICENSE).
